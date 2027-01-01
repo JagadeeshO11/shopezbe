@@ -23,30 +23,34 @@ const allowedOrigins = new Set([
   ...configuredOrigins
 ]);
 
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-    if (/^https:\/\/shopez(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return callback(null, true);
-    return callback(new Error('CORS origin not allowed'));
-  },
-  credentials: true
-}));
-app.options('*', cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
-    if (/^https:\/\/shopez(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return callback(null, true);
-    return callback(new Error('CORS origin not allowed'));
-  },
-  credentials: true
-}));
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(morgan('dev'));
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 
-app.get('/', (_req, res) => res.json({ name: 'Shoez API', version: '1.0.0', status: 'running' }));
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    if (/^https:\/\/shopez(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return callback(null, true);
+    return callback(new Error('CORS origin not allowed'));
+  },
+  credentials: true
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+if (process.env.NODE_ENV !== 'test') app.use(morgan('combined'));
+
+app.get('/', (_req, res) => res.json({ name: 'ShopEZ API', version: '1.1.0', status: 'running' }));
 app.get('/api/health', (_req, res) => res.json({
   ok: mongoose.connection.readyState === 1,
   service: 'shopezbe',
+  version: '1.1.0',
   database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected'
 }));
 
@@ -92,11 +96,15 @@ app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/wishlist', wishlistRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Route not found', path: req.originalUrl }));
-app.use((err, _req, res, _next) => res.status(err.status || 500).json({ message: err.message || 'Internal server error' }));
+app.use((err, _req, res, _next) => {
+  const status = Number(err.status) || (err.message === 'CORS origin not allowed' ? 403 : 500);
+  if (status >= 500) console.error('API error:', err);
+  res.status(status).json({ message: status >= 500 && process.env.NODE_ENV === 'production' ? 'Internal server error' : (err.message || 'Internal server error') });
+});
 
 async function start() {
   await connectDB();
-  app.listen(PORT, () => console.log(`Shoez backend listening on port ${PORT}`));
+  app.listen(PORT, () => console.log(`ShopEZ backend listening on port ${PORT}`));
 }
 
 if (require.main === module && !process.env.VERCEL) {

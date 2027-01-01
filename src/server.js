@@ -42,8 +42,8 @@ const corsOptions = {
 };
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 if (process.env.NODE_ENV !== 'test') app.use(morgan('combined'));
 
 app.get('/', (_req, res) => res.json({ name: 'ShopEZ API', version: '1.1.0', status: 'running' }));
